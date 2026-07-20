@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: autotask
+      POSTGRES_PASSWORD: autotask
+      POSTGRES_DB: autotask
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U autotask"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: create/upgrade the schema, then exit.
+  migrate:
+    build: .
+    command: ["migrate"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://autotask:autotask@db:5432/autotask
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Long-running: full + incremental syncs on cron (needs ENABLE_SCHEDULER=true).
+  scheduler:
+    build: .
+    command: ["schedule"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://autotask:autotask@db:5432/autotask
+      ENABLE_SCHEDULER: "true"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:

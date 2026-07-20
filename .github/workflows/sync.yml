@@ -1,0 +1,36 @@
+# Optional: run the nightly sync from GitHub Actions instead of a long-running host.
+# Requires repository secrets: AUTOTASK_USERNAME, AUTOTASK_SECRET,
+# AUTOTASK_INTEGRATION_CODE, and DATABASE_URL (a Postgres reachable from the runner).
+name: Autotask Sync
+
+on:
+  schedule:
+    - cron: "0 2 * * *"   # 02:00 UTC nightly full sync
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Sync mode"
+        type: choice
+        options: [full, incremental]
+        default: full
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install .
+      - name: Migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: autotask-datasink migrate
+      - name: Sync
+        env:
+          AUTOTASK_USERNAME: ${{ secrets.AUTOTASK_USERNAME }}
+          AUTOTASK_SECRET: ${{ secrets.AUTOTASK_SECRET }}
+          AUTOTASK_INTEGRATION_CODE: ${{ secrets.AUTOTASK_INTEGRATION_CODE }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: autotask-datasink sync --${{ github.event.inputs.mode || 'full' }}
